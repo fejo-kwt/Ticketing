@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ticket-Check</title>
+<style>
+  body { font-family: Arial, sans-serif; text-align: center; padding: 20px; }
+  #result { margin-top: 20px; font-size: 1.2em; font-weight: bold; }
+  .ok { color: green; }
+  .fail { color: red; }
+  button { padding: 10px 20px; font-size: 1em; margin-top: 10px; }
+</style>
+<script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+</head>
+<body>
+
+<h1>🎟 Ticketprüfung</h1>
+<div id="reader" style="width:300px; margin:auto;"></div>
+<div id="result"></div>
+<div id="redeemBtnContainer"></div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbw2VCChlEJoTs976-DM6jZTFNZU3pHFH1bSN1jVkQQJea2O38Hr3BS0O8V_4NT-ioGz/exec"; // <-- hier deine Google Apps Script URL einfügen
+const ADMIN_PIN = "1234"; // <-- hier deinen PIN festlegen
+let isAdmin = false;
+
+// PIN-Abfrage beim Laden
+window.onload = function() {
+  const pin = prompt("Falls du Tickets entwerten möchtest, bitte PIN eingeben. Zum Prüfen einfach leer lassen.");
+  if (pin && pin === ADMIN_PIN) {
+    isAdmin = true;
+    alert("Admin-Modus aktiviert – Entwerten möglich.");
+  } else if (pin) {
+    alert("Falscher PIN – nur Prüfmodus aktiv.");
+  }
+};
+
+function checkTicket(id) {
+  fetch(`${API_URL}?id=${encodeURIComponent(id)}`)
+    .then(res => res.json())
+    .then(data => {
+      const resultDiv = document.getElementById("result");
+      const btnContainer = document.getElementById("redeemBtnContainer");
+      btnContainer.innerHTML = "";
+
+      if (data.error) {
+        resultDiv.innerHTML = "❌ Ticket nicht gefunden";
+        resultDiv.className = "fail";
+      } else if (data.status === "Aktiv") {
+        resultDiv.innerHTML = `✅ Ticket gültig<br>Datum: ${data.datum}`;
+        resultDiv.className = "ok";
+        if (isAdmin) {
+          const btn = document.createElement("button");
+          btn.textContent = "Ticket entwerten";
+          btn.onclick = () => redeemTicket(id);
+          btnContainer.appendChild(btn);
+        }
+      } else {
+        resultDiv.innerHTML = `⚠️ Ticket bereits entwertet<br>Datum: ${data.datum}`;
+        resultDiv.className = "fail";
+      }
+    })
+    .catch(err => {
+      document.getElementById("result").innerHTML = "Fehler bei der Abfrage";
+      console.error(err);
+    });
+}
+
+function redeemTicket(id) {
+  fetch(`${API_URL}?id=${encodeURIComponent(id)}`, { method: "POST" })
+    .then(res => res.json())
+    .then(data => {
+      if (data.success) {
+        document.getElementById("result").innerHTML = "✅ Ticket entwertet";
+        document.getElementById("result").className = "ok";
+        document.getElementById("redeemBtnContainer").innerHTML = "";
+      } else {
+        document.getElementById("result").innerHTML = "❌ Entwertung fehlgeschlagen";
+        document.getElementById("result").className = "fail";
+      }
+    });
+}
+
+function onScanSuccess(decodedText) {
+  checkTicket(decodedText);
+}
+
+const html5QrCode = new Html5Qrcode("reader");
+html5QrCode.start(
+  { facingMode: "environment" },
+  { fps: 10, qrbox: 250 },
+  onScanSuccess
+);
+</script>
+
+</body>
+</html>
